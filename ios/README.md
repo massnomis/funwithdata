@@ -1,7 +1,8 @@
 # iPhone apps for ziondata.link
 
 Native SwiftUI apps (iOS 17+, MapKit, Swift Charts, no third-party packages). English and Hebrew,
-right-to-left included. Build only: nothing here is signed, installed on a phone or sent to Apple.
+right-to-left included. The code here does not sign, install on a phone or send anything to Apple.
+Which builds are on the phone is recorded only in [`INSTALLS.md`](INSTALLS.md).
 
 | App | Bundle id | Reads |
 |---|---|---|
@@ -10,8 +11,9 @@ right-to-left included. Build only: nothing here is signed, installed on a phone
 | Sky Radar | `link.ziondata.skyradar` | planes.ziondata.link + flights.ziondata.link/api/ |
 | Nadlan | `link.ziondata.nadlan` | bundled snapshot of `apps/nadlan2/data/*.json`; Hot tab fetches `nadlan2.ziondata.link/data/streets/<code>.json` lazily, disk-cached |
 
-Four apps; a free personal team installs three at once, so pick three
-(Bus2, Basket Map and Nadlan first, Sky Radar rotates in).
+Four apps; a free personal team installs three at once. Which three go on the phone is
+**pending Samuel** (held decision, see below). Bus2, Basket Map and Nadlan first with Sky
+Radar rotating in is a proposal only, not a decision.
 
 ## Menus (one family pattern)
 
@@ -64,6 +66,26 @@ reproduce the websites' custom dark basemap exactly.
 
 `ZiondataKit/` is the shared package: API client that keeps the last good answer on disk and shows
 "as of" its time, the dark theme, Hebrew/English text, the map, and empty and error states.
+
+## Phone installs, renewal and saved items
+
+- **Deleting an app erases its saved items.** Saved stops and lines, recent stops and lines,
+  the Basket Map basket, the Nadlan watchlist and cached copies are kept on the phone and go
+  with the app. Do not delete an app to renew or update it.
+- **Renewal is install-over-top.** Install the new build from Xcode onto the phone with the
+  same bundle id and the same signing team; the app is replaced and its saved items stay.
+  A changed bundle id or team makes a different app, whose saved items start empty.
+  Not yet checked on a phone (see `INSTALLS.md`).
+- **There is no uninstall step** in this flow. Nothing here removes an app from the phone.
+- Every install goes into [`INSTALLS.md`](INSTALLS.md): app, commit, version, date, expiry.
+
+**Held for Samuel, pending (nothing chosen here):**
+
+- Apple signing and the $99 programme fee.
+- Which three apps go on the phone (the free personal team limit).
+- Renewal reminder versus an unattended job.
+- Release or Debug as the default build.
+- Scope of "every button" (the UI audit).
 
 ## Run in Xcode
 
@@ -165,7 +187,8 @@ Screenshots from an iPhone 16 simulator are in `screenshots/`.
 
 ## Release gate (simulator first, phone last)
 
-Before any reinstall on a phone, on the Mac simulator only:
+Before any install over the top on a phone (see "Phone installs, renewal and saved items"),
+on the Mac simulator only:
 
 1. Build and test all four schemes (`Bus2`, `BasketMap`, `Nadlan`,
    `SkyRadar`) plus the `ZiondataKit` package tests; record the exact
@@ -176,9 +199,9 @@ Before any reinstall on a phone, on the Mac simulator only:
 3. Nadlan only: if `apps/nadlan2/data/` changed, run
    `sh ios/Nadlan/tools/copy-data.sh` and check the snapshot date the
    app shows matches `deals_through` in the bundled `meta.json`.
-4. A free personal team installs three apps at once: pick three
-   (Bus2, Basket Map, Nadlan first; Sky Radar rotates in) and say
-   which three, so a missing app is a choice, not a surprise.
+4. A free personal team installs three apps at once. Which three is
+   pending Samuel (held decision above). When it is decided, say which
+   three in `INSTALLS.md`, so a missing app is a choice, not a surprise.
 5. Simulator green is not phone-verified. Say so until the apps have
    actually run on the phone; never report a release as done on
    simulator evidence alone.
