@@ -15,7 +15,9 @@ from zoneinfo import ZoneInfo
 TZ = ZoneInfo("Asia/Jerusalem")
 BASE_URL = "https://flights.ziondata.link/"
 IAA_BOARD_URL = "https://data.gov.il/dataset/3dfc6b2a-bc1d-4770-8d5f-457ce50a73b3"
-LIVE_STALE_S = 60
+# One live tile is refreshed per ~160-170 s quota cycle, so a tile older than
+# this is late, not broken: the same threshold as sky.adsb.STALE_TILE_S.
+LIVE_STALE_S = 150
 SNAPSHOT_STALE_MIN = 20
 # A timestamp this far ahead of our clock is clock skew, not freshness:
 # beyond it the age is unknown and must be flagged, never clamped to

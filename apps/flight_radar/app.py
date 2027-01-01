@@ -152,7 +152,9 @@ PLANE_PATH = (
 )
 
 LIVE_HELP = (
-    "LIVE: the position comes from adsb.lol, within the live radius, and is a few seconds old."
+    "LIVE: the position comes from adsb.lol. "
+    "Last seen counts from when its tile was fetched; "
+    "see the data time above."
 )
 SNAPSHOT_HELP = (
     "SNAPSHOT: the position comes from the OpenSky worldwide snapshot, up to 15 minutes old, "
@@ -399,7 +401,62 @@ def _val(row: dict, key: str):
     return None if v is None or (not isinstance(v, str) and pd.isna(v)) else v
 
 
-def tip_text(row: dict, snapshot_clock: str = "") -> tuple[str, str]:
+def seen_text(seen, snapshot_age_s: float = 0.0) -> str:
+    """A position's age in words: its own adsb.lol age plus the age of the
+    snapshot tile it came from. A 2 s old report inside a 140 s old tile
+    reads as ~142 s, never as 2 s."""
+    total = max(0.0, float(seen) + max(0.0, float(snapshot_age_s or 0.0)))
+    return "just now" if total < 3 else f"{round(total)} s ago"
+
+
+def tile_age(row: dict, oldest_tile_at, now_ts: float) -> float:
+    """How old one live position is: the fetch time of the tile it came from, stamped on
+    its record, or the view's oldest tile when the record has none. 0 when unknown."""
+    at = row.get("tile_fetched_at")
+    if at is None or (not isinstance(at, str) and pd.isna(at)):
+        at = oldest_tile_at
+    if not at:
+        return 0.0
+    return max(0.0, now_ts - float(at))
+
+
+def live_delayed(live: dict, now_ts: float) -> bool:
+    """True when the newest served live tile is past trust.LIVE_STALE_S. One fresh tile
+    keeps the page Live; a late cell is still reported by live_status."""
+    newest = live.get("fetched_at") or live.get("oldest_fetched_at")
+    return bool(newest and now_ts - float(newest) > trust.LIVE_STALE_S)
+
+
+def live_status(live: dict, paused: bool, now_ts: float, now_clock: str) -> tuple[str, str]:
+    """The feed status dot and wording. "Live" only while the oldest served
+    tile is fresh; past trust.LIVE_STALE_S it reads delayed and the dot is red."""
+    updated = (
+        datetime.fromtimestamp(live["fetched_at"], TZ).strftime("%H:%M:%S")
+        if live.get("fetched_at")
+        else now_clock
+    )
+    oldest = live.get("oldest_fetched_at")
+    delayed = live_delayed(live, now_ts)
+    if delayed:
+        dot = "<span class='fr-dot down' aria-hidden='true'></span>"
+        state = "Delayed — last good data"
+    else:
+        dot = "<span class='fr-dot' aria-hidden='true'></span>"
+        state = "Paused — showing the last update" if paused else "Live"
+    if live.get("cells_total", 0) > 1:
+        state += f" · {live['cells_live']}/{live['cells_total']} live tiles"
+    if live.get("stale_cells"):
+        state += f" · {live['stale_cells']} tiles over 2½ min old"
+    state += f" · updated {updated}"
+    if oldest and (
+        delayed or (live.get("fetched_at") and live["fetched_at"] - oldest > 300)
+    ):
+        oldest_clock = datetime.fromtimestamp(oldest, TZ).strftime("%H:%M:%S")
+        state += f" (oldest tile {oldest_clock})"
+    return dot, state
+
+
+def tip_text(row: dict, snapshot_clock: str = "", snapshot_age_s: float = 0.0) -> tuple[str, str]:
     """Everything known about one aircraft, as the hover/tap text on the map: a heading and a body.
 
     pydeck shows column values as plain text (it escapes HTML), so these are plain strings; the tooltip
@@ -458,7 +515,7 @@ def tip_text(row: dict, snapshot_clock: str = "") -> tuple[str, str]:
             seen = _val(row, "seen")
         if seen is not None:
             lines.append(
-                f"Last seen {'just now' if float(seen) < 3 else str(round(float(seen))) + ' s ago'}"
+                f"Last seen {seen_text(seen, snapshot_age_s)}"
                 " · Source: adsb.lol live positions"
             )
     return head, "\n".join(lines)
@@ -657,15 +714,17 @@ def clock(fetched_at: str | None) -> str:
     return datetime.fromisoformat(fetched_at).astimezone(TZ).strftime("%H:%M")
 
 
-def card_html(r) -> str:
+def card_html(r, delayed: bool = False) -> str:
     e = html.escape
     known = r.From != "---"
     pct = None if pd.isna(r.progress) else int(r.progress)
-    tag = (
-        f'<span class="fr-tag live" title="{html.escape(LIVE_HELP)}">LIVE</span>'
-        if not r.world
-        else f'<span class="fr-tag" title="{html.escape(SNAPSHOT_HELP)}">SNAPSHOT</span>'
-    )
+    if r.world:
+        tag = f'<span class="fr-tag" title="{html.escape(SNAPSHOT_HELP)}">SNAPSHOT</span>'
+    elif delayed:
+        # Late live tiles are not "Live": no LIVE badge until they are fresh again.
+        tag = ""
+    else:
+        tag = f'<span class="fr-tag live" title="{html.escape(LIVE_HELP)}">LIVE</span>'
     start = (
         f"<div><b>{e(r.From)}</b><small>{e(r.From_City or '')}</small></div>"
         if known
@@ -802,7 +861,7 @@ def inbound_israeli(df: pd.DataFrame) -> pd.DataFrame:
     return df[df["is_airline"] & ~df["on_ground"] & (df["To"] == "TLV")]
 
 
-def israeli_flights(df: pd.DataFrame) -> None:
+def israeli_flights(df: pd.DataFrame, delayed: bool = False) -> None:
     il = df[df["is_il"]]
     if il.empty:
         st.info("No Israeli flights in view right now.")
@@ -824,7 +883,7 @@ def israeli_flights(df: pd.DataFrame) -> None:
     for title, rows in groups:
         if rows.empty:
             continue
-        cards = "".join(card_html(r) for r in rows.itertuples())
+        cards = "".join(card_html(r, delayed) for r in rows.itertuples())
         st.markdown(
             f"<div class='fr-section'>{title} · {len(rows)}</div><div class='fr-grid'>{cards}</div>",
             unsafe_allow_html=True,
@@ -1170,22 +1229,7 @@ def live_view(
             else "Live feed not responding, retrying"
         )
     else:
-        dot = "<span class='fr-dot' aria-hidden='true'></span>"
-        updated = (
-            datetime.fromtimestamp(live["fetched_at"], TZ).strftime("%H:%M:%S")
-            if live.get("fetched_at")
-            else now
-        )
-        live_state = "Paused — showing the last update" if paused else "Live"
-        if live["cells_total"] > 1:
-            live_state += f" · {live['cells_live']}/{live['cells_total']} live tiles"
-        if live.get("stale_cells"):
-            live_state += f" · {live['stale_cells']} tiles over 2½ min old"
-        live_state += f" · updated {updated}"
-        oldest = live.get("oldest_fetched_at")
-        if oldest and live.get("fetched_at") and live["fetched_at"] - oldest > 300:
-            oldest_clock = datetime.fromtimestamp(oldest, TZ).strftime("%H:%M:%S")
-            live_state += f" (oldest tile {oldest_clock})"
+        dot, live_state = live_status(live, paused, time.time(), now)
     world_state = f" · worldwide snapshot {clock(world_at)}" if show_world else ""
     try:
         import freshness
@@ -1268,6 +1312,9 @@ def live_view(
     # Hover text only for rows actually drawn/listed, not the whole world
     # snapshot on every refresh tick.
     snapshot_clock = clock(world_at)
+    # Each live position is as old as the tile it came from: a "seen 2 s" report in a
+    # 140 s old tile is really ~142 s old. Wide views mix tiles of different ages.
+    oldest_tile_at = live.get("oldest_fetched_at")
 
     def _last_seen(row: dict) -> str:
         if row.get("world"):
@@ -1277,7 +1324,7 @@ def live_view(
             seen = row.get("seen")
         if seen is None or (not isinstance(seen, str) and pd.isna(seen)):
             return "not given"
-        return "just now" if float(seen) < 3 else f"{round(float(seen))} s ago"
+        return seen_text(seen, tile_age(row, oldest_tile_at, time.time()))
 
     df["Last seen"] = [_last_seen(r) for r in df.to_dict("records")]
     df["Source"] = ["OpenSky Network snapshot" if w else "adsb.lol" for w in df["world"]]
@@ -1285,7 +1332,10 @@ def live_view(
     if query:
         find_card(listed, query)
     listed_records = listed.to_dict("records")
-    text_by_hex = {r["hex"]: tip_text(r, snapshot_clock) for r in listed_records}
+    text_by_hex = {
+        r["hex"]: tip_text(r, snapshot_clock, tile_age(r, oldest_tile_at, time.time()))
+        for r in listed_records
+    }
     df["head"] = [text_by_hex.get(h, ("", ""))[0] for h in df["hex"]]
     df["tip"] = [text_by_hex.get(h, ("", ""))[1] for h in df["hex"]]
     listed = df.loc[listed.index]
@@ -1430,7 +1480,7 @@ def live_view(
         if table is not None:
             with st.expander("Scheduled times for these flights", expanded=not panel.empty):
                 schedule_panel(panel, table, now_local)
-        israeli_flights(listed if query else df)
+        israeli_flights(listed if query else df, live_delayed(live, time.time()))
     with tab_board:
         board_tab(schedule_table(), datetime.now(TZ))
     with tab_all:
