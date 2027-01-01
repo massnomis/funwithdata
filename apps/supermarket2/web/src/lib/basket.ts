@@ -144,12 +144,23 @@ export function missingCount(store: Row, items: number): number {
   return Math.max(0, items - carried)
 }
 
-// A store total is only usable when the server sent a real number for it.
-function estTotal(row: Row): number | null {
-  const v = row.est_total
+// A price is only usable when it is a real, positive number. Missing, zero or
+// negative is unknown (null), never a free basket.
+export function price(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null
   const n = Number(v)
-  return Number.isFinite(n) ? n : null
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+// Items a store prices (items[].stores counts the stores selling each one).
+// The rest of the list has no current price at any store.
+export function pricedCount(items: Row[]): number {
+  return items.filter((i) => i.stores !== 0).length
+}
+
+// A store total is only usable when the server sent a real positive number for it.
+function estTotal(row: Row): number | null {
+  return price(row.est_total)
 }
 
 // Complete baskets first: stores that list every item, then the fewest missing
