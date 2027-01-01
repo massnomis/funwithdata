@@ -11,6 +11,7 @@ import {
   missingCount,
   nothingPriced,
   isStale, rankCompleteFirst,
+  pricedCount,
   readBasket,
   type BasketLine,
   type BasketResult as Result,
@@ -121,7 +122,7 @@ export default function Basket() {
       <h1 className="page-title">Basket</h1>
       <p className="lede">
         Build a shopping list and see what it costs at every store. Items you don't find at a store are estimated at the
-        typical price, so stores that list less don't look cheaper by default.
+        typical price, so stores that list less don't look cheaper by default. Items no store prices are left out.
       </p>
 
       <PlaceBar />
@@ -281,8 +282,16 @@ function Results({
 }) {
   const chosen = result.area ? result.areas.find((a) => String(a.area_id) === result.area) : undefined
   const chosenName = chosen ? String(chosen.city_en || chosen.city || result.area) : ''
+  // The gate below still uses the full item count: an unpriced item blocks any "cheapest" claim.
   const answer = cheapestBasket(result.stores, result.items.length)
   const best = answer ? (answer.store as Json) : undefined
+  // Visitor-facing counts use priced items; unpriced ones have no current price at any store.
+  const priced = pricedCount(result.items)
+  const unpriced = result.items.length - priced
+  const undated = Math.max(0, result.undated_barcodes - unpriced)
+  const pricedMissing = answer ? Math.max(0, priced - Number(answer.store.carried)) : 0
+  const unpricedNoun = unpriced === 1 ? 'item has' : 'items have'
+  const unpricedVerb = unpriced === 1 ? 'is' : 'are'
   const hoodRow = result.hood !== null ? result.hoods.find((h) => Number(h.hood) === result.hood) : undefined
   const hoodName = hoodRow ? String(hoodRow.hood_name || '') : ''
   const listed = result.hood !== null ? result.hood_stores : result.area_stores
@@ -298,10 +307,12 @@ function Results({
           </strong>{' '}
           at {String(answer.store.banner)}, {String(answer.store.store_name)}.{' '}
           {answer.complete
-            ? `It lists all ${count(result.items.length)} items of your list.`
-            : `It lists ${count(Number(answer.store.carried))} of ${count(result.items.length)} items; ${count(answer.missing)} missing ${
-                answer.missing === 1 ? 'is' : 'are'
+            ? `It lists all ${count(priced)} priced items of your list.`
+            : `It lists ${count(Number(answer.store.carried))} of ${count(priced)} priced items; ${count(pricedMissing)} missing ${
+                pricedMissing === 1 ? 'is' : 'are'
               } estimated at the typical price.`}{' '}
+          {unpriced > 0 &&
+            `${count(unpriced)} ${unpricedNoun} no current price at any store and ${unpricedVerb} left out; this is not a store gap.`}{' '}
           {lines.some((l) => l.kind === 'product') ? 'Promotion conditions are shown separately and are not in the total.' : ''}{' '}
           <strong>Prices as of {result.prices_as_of ? when(result.prices_as_of) : 'date not published'}</strong>{' '}
           {priceAge(result.prices_as_of)} {priceRange(result.prices_as_of, result.prices_newest)}
@@ -330,11 +341,11 @@ function Results({
             hint={`${String(best.banner)}, ${String(best.store_name)} · ${
               answer && answer.complete
                 ? 'lists every item'
-                : `lists ${count(Number(best.carried))} of ${count(result.items.length)}; ${count(answer?.missing ?? 0)} estimated`
+                : `lists ${count(Number(best.carried))} of ${count(priced)}; ${count(pricedMissing)} estimated`
             }`}
           />
         )}
-        <Stat label="Items priced" value={count(result.items.length)} />
+        <Stat label="Items priced" value={count(priced)} />
         {result.compared_stores !== null && (
           <Stat
             label="Stores compared"
@@ -349,7 +360,7 @@ function Results({
       </Stats>
       <p className="muted small" role="status">
         {!answer && `${priceAge(result.prices_as_of)} `}
-        {result.undated_barcodes > 0 && ` ${result.undated_barcodes} item(s) have no collection date.`}{' '}
+        {undated > 0 && ` ${count(undated)} item(s) have no collection date.`}{' '}
         Shelf prices for pickup; delivery fees are not in the price data.
       </p>
       <p className="small muted">
@@ -357,7 +368,7 @@ function Results({
         {result.prices_as_of ? when(result.prices_as_of) : 'collection time not published'} (oldest price behind the cheapest basket above,
         not a date for each branch) · Coverage:{' '}
         {count(result.compared_stores ?? result.stores.length)} stores compared · Caveat: an item a store does not list is
-        estimated at the typical price, and promotions at the till are not included.
+        estimated at the typical price, items no store prices are left out, and promotions at the till are not included.
       </p>
       {result.missing_barcodes.length > 0 && (
         <Notice>No current price for {result.missing_barcodes.length} barcode(s): they are left out of the totals.</Notice>
@@ -378,7 +389,7 @@ function Results({
         <StoreTotals
           label="Cheapest stores"
           rows={rankCompleteFirst(result.stores, result.items.length)}
-          items={result.items.length}
+          items={priced}
           pricesAsOf={result.prices_as_of}
           empty="No store could be compared for this list."
         />
@@ -450,7 +461,7 @@ function Results({
           <StoreTotals
             label={listTitle}
             rows={rankCompleteFirst(listed, result.items.length)}
-            items={result.items.length}
+            items={priced}
             pricesAsOf={result.prices_as_of}
             empty="No compared store here carries the basket."
           />
@@ -538,8 +549,8 @@ function Results({
             {priceRange(result.prices_as_of, result.prices_newest)} The oldest date is not a separate date for each branch.
           </li>
           <li>Unit: shekels per item as each chain lists it, times the quantity you entered; no per-kilo normalisation.</li>
-          <li>Caveats: a store total includes the typical price for items that store does not list, so stores that list less are not made to look cheaper; promotion conditions are shown separately and are never subtracted from the totals.</li>
-          <li>Citation: ZionData Basket Map, {count(result.items.length)} items compared at {count(result.compared_stores ?? result.stores.length)} stores, based on Open Israeli Supermarkets data.</li>
+          <li>Caveats: a store total includes the typical price for items that store does not list, so stores that list less are not made to look cheaper; items no store prices are left out; promotion conditions are shown separately and are never subtracted from the totals.</li>
+          <li>Citation: ZionData Basket Map, {count(priced)} items compared at {count(result.compared_stores ?? result.stores.length)} stores, based on Open Israeli Supermarkets data.</li>
           <li>What this can&apos;t tell you: whether an item is in stock, delivery or loyalty prices, or prices at chains that do not publish this feed.</li>
         </ul>
       </Section>
