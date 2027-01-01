@@ -85,15 +85,31 @@ The package has its own tests: run the same command in `ios/ZiondataKit` with `-
 
 ## Nadlan
 
-The app bundles `meta.json`, `towns.json`, `series.json`, `national.json`,
-`town_shapes.geojson` and `hoods.geojson`
-from `apps/nadlan2/data/` in `Nadlan/Data/` and shows the snapshot's
-`deals_through` date on every screen, labelled as a bundled snapshot, not
-live data. Refresh it after rebuilding the site data:
+The app bundles these 11 files from `apps/nadlan2/data/` in `Nadlan/Data/`:
+`meta.json`, `towns.json`, `series.json`, `national.json`,
+`town_shapes.geojson`, `hoods.geojson`, `rent.json`, `rooms.json`,
+`quarters.json`, `hood_extra.json` and `valuation.json`. It shows the
+snapshot's `deals_through` date on every screen, labelled as a bundled
+snapshot, not live data. Refresh it after rebuilding the site data:
 
 ```bash
 sh ios/Nadlan/tools/copy-data.sh
 ```
+
+Do not hand-edit the copies. The gate below fails while any of the 11 differs
+from its source byte-for-byte, and its message names the refresh command.
+
+## Build gate (macOS, Xcode)
+
+`ios/tools/gate.sh` is the one-command check: preflight, a clean tree, the
+Nadlan data check, `xcodebuild test` for all four schemes, the ZiondataKit
+package tests, and an unsigned Release build per app. It stops at the first
+failing step, names it, and exits non-zero. It writes
+`ios/build/gate-record.txt` (commit, Xcode and SDK versions, per-app pass
+counts, data-copy result) only when every step passes on a clean tree. An
+install must match a gate record. `sh ios/tools/gate.sh --dry-run` prints the
+plan and runs nothing; `bash ios/tools/test_gate.sh` tests the script with
+stubbed commands and needs no Xcode.
 
 Shading in every app is the canonical solid green→red ramp
 (`HeatRamp` in ZiondataKit, fill alpha 1, no half-shading): cheaper /
