@@ -65,7 +65,15 @@ ROUTE_TTL_S = 3600
 MAX_ROUTE_LOOKUPS = 30  # per refresh, so a busy sky cannot flood the route service
 USER_AGENT = "funwithdata-flight-radar/1.0"
 NUMERIC_FIELDS = ("lat", "lon", "alt_baro", "gs", "track")
-OPTIONAL_FIELDS = ("baro_rate", "geom_rate", "squawk", "seen_pos", "seen", "emergency")
+OPTIONAL_FIELDS = (
+    "baro_rate",
+    "geom_rate",
+    "squawk",
+    "seen_pos",
+    "seen",
+    "emergency",
+    "tile_fetched_at",  # epoch seconds of the live tile a record came from (LiveFeed only)
+)
 REQUIRED_FIELDS = (*NUMERIC_FIELDS, "hex", "flight", "r", "t")
 # ICAO codes of Israeli carriers come from the one list in sky/israel.py: ELY El Al, AIZ Arkia,
 # ISR Israir, ERO Sun d'Or, HFA Air Haifa, AYT Ayit Aviation, ICL Challenge Airlines (CAL Cargo).
@@ -485,7 +493,9 @@ class LiveFeed:
                 if rec_lat is None or rec_lon is None:
                     continue
                 if distance_nm(lat, lon, rec_lat, rec_lon) <= radius_nm:
-                    merged[hex_id] = rec
+                    # A copy stamped with its own tile's fetch time: the stored tile is
+                    # shared with the other app and must not change.
+                    merged[hex_id] = {**rec, "tile_fetched_at": tile[0]}
         if not fetched:
             return None
         return list(merged.values())
@@ -742,7 +752,7 @@ def aircraft_frame(records: list[dict]) -> pd.DataFrame:
             df[column] = None
 
     df["on_ground"] = df["alt_baro"].astype(str).eq("ground")
-    for column in NUMERIC_FIELDS:
+    for column in (*NUMERIC_FIELDS, "tile_fetched_at"):
         df[column] = pd.to_numeric(df[column], errors="coerce")
     df.loc[df["on_ground"], "alt_baro"] = 0
     df = df.dropna(subset=["lat", "lon"])

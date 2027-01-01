@@ -434,3 +434,35 @@ def test_live_feed_dedupes_by_newest_tile(tmp_path, monkeypatch):
     records, info = feed.within(31.5, 34.9, 500)
     assert [r["lat"] for r in records] == [31.9]  # newest record wins
     assert info["oldest_fetched_at"] == now - 600
+
+
+def test_live_feed_stamps_each_record_with_its_own_tile_time(tmp_path, monkeypatch):
+    _tmp_quota(tmp_path, monkeypatch)
+    adsb._quota_store({"remaining": 10, "reset_at": time.time() + 10000, "last_call": time.time()})
+    feed = adsb.LiveFeed()
+    now = time.time()
+    cells = adsb.cover_cells(31.5, 34.9, 500)
+    feed._tiles[cells[0]] = (now - 30, [{"hex": "fresh", "lat": 31.6, "lon": 34.9}])
+    feed._tiles[cells[1]] = (now - 400, [{"hex": "old", "lat": 31.6, "lon": 34.9}])
+    records, info = feed.within(31.5, 34.9, 500)
+    by_hex = {r["hex"]: r for r in records}
+    # Each aircraft keeps the fetch time of the tile it came from, so a mixed-age view
+    # can say how old each position really is.
+    assert abs(by_hex["fresh"]["tile_fetched_at"] - (now - 30)) < 1e-6
+    assert abs(by_hex["old"]["tile_fetched_at"] - (now - 400)) < 1e-6
+    assert abs(info["fetched_at"] - (now - 30)) < 1e-6
+    assert abs(info["oldest_fetched_at"] - (now - 400)) < 1e-6
+    # The stamp is on a copy: the stored tile (shared with the other app) is unchanged.
+    assert "tile_fetched_at" not in feed._tiles[cells[0]][1][0]
+
+
+def test_aircraft_frame_keeps_the_tile_time_column_and_tolerates_its_absence():
+    import math
+
+    stamped = adsb.aircraft_frame(
+        [{"hex": "a", "lat": 31.0, "lon": 34.9, "alt_baro": 1000, "tile_fetched_at": 5.0}]
+    )
+    assert stamped["tile_fetched_at"].tolist() == [5.0]
+    plain = adsb.aircraft_frame([{"hex": "b", "lat": 31.0, "lon": 34.9, "alt_baro": 1000}])
+    assert "tile_fetched_at" in plain.columns
+    assert math.isnan(plain["tile_fetched_at"].iloc[0])
