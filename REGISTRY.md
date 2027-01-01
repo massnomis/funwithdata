@@ -26,7 +26,7 @@ their banner linking to the canonical site.
 | Weather | `apps/weather/` — weather.ziondata.link, and its Streamlit version `apps/weather_streamlit/` — weather-app.ziondata.link | — | `ziondata-weather` runs `apps/weather/`; `ziondata-weather-streamlit` runs `apps/weather_streamlit/` | Both import `apps/weather/weather_core.py` | Built, not deployed; DNS pending | DNS: awaiting Samuel |
 | Nachalot | `apps/nachalot/` — nachalot.ziondata.link | — | `ziondata-nachalot` runs `apps/nachalot/` | — | Canonical | — |
 | Hub | `apps/hub/` — ziondata.link | — | `ziondata-hub` runs `apps/hub/`; catalog in `apps/hub/sites.json` | — | Live | No retire/redirect proposed |
-| iOS apps | `ios/` (Bus2, BasketMap, Nadlan, Sky Radar templates judged against the canonical sites above) | — | Installed on Samuel's iPhone from his Mac; not a server deploy | — | Code live in repo; publishing is a separate decision | Apple publishing: not approved here |
+| iOS apps | `ios/` (Bus2, BasketMap, Nadlan, Sky Radar templates judged against the canonical sites above) | — | Phone installs from Samuel's Mac, not a server deploy; which builds are on the phone is UNKNOWN until checked, the only record is `ios/INSTALLS.md` | — | Code live in repo; publishing is a separate decision | Apple publishing: not approved here |
 
 ## Duplicate same-name modules
 
