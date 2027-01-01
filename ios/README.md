@@ -182,3 +182,14 @@ Before any reinstall on a phone, on the Mac simulator only:
 5. Simulator green is not phone-verified. Say so until the apps have
    actually run on the phone; never report a release as done on
    simulator evidence alone.
+
+## Build stamp (build-time, not signed)
+
+Each app writes `BuildStamp.plist` into its bundle in a Run Script phase
+(`scripts/build-stamp.sh`, last phase of each app target). The More screen
+shows it at the foot: version, build number (git commit count), short commit,
+`-dirty` when the tree had local edits, Debug or Release, and the UTC build
+date. Without git, or in a build that skipped the phase, it says `unstamped`.
+The version comes from `ios/VERSION`, shared by all four apps. Proof on this
+PC: `sh scripts/test-build-stamp.sh`. Xcode build and simulator proof are not
+run here (Mac only).
